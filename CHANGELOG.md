@@ -6,6 +6,8 @@ uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-13
+
 ### Changed
 
 - Declared for France only (`countries: ["FR"]`): the Gladys catalog of an
@@ -29,6 +31,7 @@ uses [semantic versioning](https://semver.org/).
 - Optional Tempo device: red/white day alerts, colour today and tomorrow, days left.
 - Stale data (past the API `perime_apres` date): binary sensors at 0, texts at "Inconnu".
 
-[Unreleased]: https://github.com/jourtempo/gladys-jourtempo/compare/v1.0.2...HEAD
+[Unreleased]: https://github.com/jourtempo/gladys-jourtempo/compare/v1.0.3...HEAD
+[1.0.3]: https://github.com/jourtempo/gladys-jourtempo/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/jourtempo/gladys-jourtempo/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/jourtempo/gladys-jourtempo/releases/tag/v1.0.1
