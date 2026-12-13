@@ -6,6 +6,12 @@ uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Tempo day now runs from 06:00 to 06:00 (Paris time), as billed. Between midnight and 06:00 the
+  sensors showed the colour of the next day.
+- EJP day now ends at 01:00, with the peak period, instead of midnight.
+
 ## [1.0.1] - 2026-11-18
 
 ### Added

@@ -119,6 +119,66 @@ test('Tempo : alertes et compteurs', () => {
   });
 });
 
+test('Tempo : le jour change à 6 h, pas à minuit', () => {
+  const gladys = createFakeGladys();
+  // Réponse réelle de l'API dans la nuit du 6 au 7 décembre 2026.
+  const nuit = {
+    ...TEMPO,
+    perime_apres: '2026-12-08T12:00:00+01:00',
+    aujourdhui: { date: '2026-12-07', code: 'rouge', libelle: 'Rouge' },
+    demain: { date: '2026-12-08', code: 'inconnu', libelle: 'Pas encore annoncée' },
+    legende: { bleu: 'Bleu', blanc: 'Blanc', rouge: 'Rouge', inconnu: 'Pas encore annoncée' },
+    calendrier: { '2026-12-06': 'bleu', '2026-12-07': 'rouge' },
+  };
+  const a = (heure) =>
+    parCle(gladys, tempo, tempo.etats(gladys, nuit, new Date(`2026-12-07T${heure}:00+01:00`)));
+  for (const heure of ['00:08', '03:00', '05:59']) {
+    const v = a(heure);
+    assert.equal(v.couleur_aujourdhui, 'Bleu', heure);
+    assert.equal(v.aujourdhui_rouge, 0, heure);
+    assert.equal(v.couleur_demain, 'Rouge', heure);
+    assert.equal(v.demain_rouge, 1, heure);
+  }
+  const matin = a('06:00');
+  assert.equal(matin.couleur_aujourdhui, 'Rouge');
+  assert.equal(matin.aujourdhui_rouge, 1);
+  assert.equal(matin.demain_rouge, 0);
+  assert.equal(matin.couleur_demain, 'Pas encore annoncée');
+});
+
+test('EJP : la pointe finit à 1 h', () => {
+  const gladys = createFakeGladys();
+  const nuit = {
+    ...EJP,
+    perime_apres: '2026-12-10T12:00:00+01:00',
+    aujourdhui: { date: '2026-12-09', code: 'normal', libelle: 'Jour normal' },
+    demain: { date: '2026-12-10', code: 'non-verifie', libelle: 'Pas encore publié' },
+    jours: { '2026-12-08': { ejp: true }, '2026-12-09': { ejp: false } },
+  };
+  const a = (heure) =>
+    parCle(gladys, ejp, ejp.etats(gladys, nuit, new Date(`2026-12-09T${heure}:00+01:00`)));
+  assert.equal(a('00:30').aujourdhui, 1);
+  assert.equal(a('00:30').etat_aujourdhui, 'Jour EJP');
+  assert.equal(a('00:30').etat_demain, 'Jour normal');
+  assert.equal(a('01:00').aujourdhui, 0);
+  assert.equal(a('01:00').etat_demain, 'Pas encore publié');
+});
+
+test("le jour reste juste les nuits de changement d'heure", () => {
+  const gladys = createFakeGladys();
+  const donnees = {
+    api: 'v1',
+    perime_apres: '2099-01-01T00:00:00+01:00',
+    aujourdhui: { date: '2027-03-28', code: 'blanc', libelle: 'Blanc' },
+    demain: { date: '2027-03-29', code: 'inconnu' },
+    legende: { bleu: 'Bleu' },
+    calendrier: { '2027-03-27': 'bleu' },
+  };
+  const a = (iso) => parCle(gladys, tempo, tempo.etats(gladys, donnees, new Date(iso)));
+  assert.equal(a('2027-03-28T05:59:00+02:00').couleur_aujourdhui, 'Bleu');
+  assert.equal(a('2027-03-28T06:00:00+02:00').couleur_aujourdhui, 'Blanc');
+});
+
 test('donnée périmée ou absente : binaires à 0, textes « Inconnu », compteurs non touchés', () => {
   const gladys = createFakeGladys();
   for (const donnees of [EJP, null]) {

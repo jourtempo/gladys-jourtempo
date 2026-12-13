@@ -45,6 +45,52 @@ export function estPerime(donnees, maintenant = new Date()) {
   return Number.isNaN(limite.getTime()) || maintenant > limite;
 }
 
+// Heure (Paris) où commence le jour de la facture : Tempo va de 6 h à 6 h, la
+// pointe d'un jour EJP de 7 h à 1 h. L'API, elle, change de date à minuit. Les
+// signaux PP ne portent que sur des heures de journée : rien à recaler.
+const DEBUT_JOUR = { tempo: 6, ejp: 1 };
+
+function dateFacture(debut, decalage, maintenant) {
+  const paris = maintenant.toLocaleString('sv-SE', { timeZone: 'Europe/Paris' });
+  const d = new Date(`${paris.replace(' ', 'T')}Z`);
+  d.setUTCHours(d.getUTCHours() - debut + 24 * decalage);
+  return d.toISOString().slice(0, 10);
+}
+
+function jourDe(fichier, donnees, date) {
+  const bloc = [donnees.aujourdhui, donnees.demain].find((b) => b?.date === date);
+  if (bloc) {
+    return bloc;
+  }
+  if (fichier === 'tempo') {
+    const code = donnees.calendrier?.[date] ?? 'inconnu';
+    return { date, code, libelle: donnees.legende?.[code] };
+  }
+  const ejp = donnees.jours?.[date]?.ejp;
+  if (typeof ejp !== 'boolean') {
+    return { date, code: 'inconnu' };
+  }
+  return { date, code: ejp ? 'ejp' : 'normal', libelle: ejp ? 'Jour EJP' : 'Jour normal' };
+}
+
+/**
+ * Remet « aujourd'hui » et « demain » sur le jour de la facture.
+ * @param {'tempo' | 'ejp' | 'pp'} fichier
+ * @param {object} donnees
+ * @param {Date} [maintenant]
+ */
+export function recaler(fichier, donnees, maintenant = new Date()) {
+  const debut = DEBUT_JOUR[fichier];
+  if (debut === undefined || !donnees?.aujourdhui?.date) {
+    return donnees;
+  }
+  return {
+    ...donnees,
+    aujourdhui: jourDe(fichier, donnees, dateFacture(debut, 0, maintenant)),
+    demain: jourDe(fichier, donnees, dateFacture(debut, 1, maintenant)),
+  };
+}
+
 /**
  * Lit un fichier de l'API. Renvoie la dernière réponse valide (éventuellement
  * gardée en mémoire après une panne), ou null si aucune n'a jamais été lue.

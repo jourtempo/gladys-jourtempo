@@ -16,7 +16,7 @@ import {
   DEVICE_FEATURE_TYPES,
   DEVICE_POLL_FREQUENCIES,
 } from '@gladysassistant/integration-sdk';
-import { estPerime, lireFichier } from '../api.js';
+import { estPerime, lireFichier, recaler } from '../api.js';
 
 export const INCONNU = 'Inconnu';
 
@@ -122,7 +122,9 @@ export function creerAppareil(def) {
     /** États à publier pour une réponse de l'API (ou null). */
     etats(gladys, donnees, maintenant = new Date()) {
       const id = ids(gladys);
-      const valeurs = estPerime(donnees, maintenant) ? def.inconnues : def.valeurs(donnees);
+      const valeurs = estPerime(donnees, maintenant)
+        ? def.inconnues
+        : def.valeurs(recaler(def.fichier, donnees, maintenant));
       return def.capteurs
         .filter((c) => valeurs[c.cle] !== undefined && valeurs[c.cle] !== null)
         .map((c) =>
