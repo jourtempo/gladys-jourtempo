@@ -8,10 +8,11 @@ uses [semantic versioning](https://semver.org/).
 
 ### Fixed
 
-- The billed day now changes at 06:00 (Tempo) and 01:00 (EJP) on the dot, and stale data turns
-  to "Inconnu" as soon as it expires. Before, the states were only recomputed at each API read,
+- The billed day now changes within a minute after 06:00 (Tempo) and 01:00 (EJP), and stale data
+  turns to "Inconnu" within a minute of its expiry. Before, the states were only recomputed at each API read,
   every 15 minutes: the change could come up to 14 minutes late. The API is still read every
-  15 minutes (also during an outage); the states are recomputed every minute from memory.
+  15 minutes (also during an outage); the states are recomputed every minute from memory. Calls
+  that arrive during a read share it (at start-up, no more "Inconnu" for a minute).
 - A clock set back no longer pauses the API reads.
 
 ## [1.0.3] - 2026-12-13

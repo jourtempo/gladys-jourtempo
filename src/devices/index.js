@@ -26,7 +26,7 @@ export function findBlueprintByDevice(gladys, device) {
 
 /**
  * Répartiteur de `onPoll`. Gladys interroge chaque appareil chaque minute : les
- * états sont recalculés à chaque fois (le jour facturé change à 6 h et à 1 h pile,
+ * états sont recalculés à chaque fois (le jour facturé change dans la minute qui suit 6 h et 1 h,
  * une donnée périmée passe à « Inconnu » dès son échéance), et seuls les
  * changements sont envoyés. Le réseau, lui, n'est lu que toutes les 15 minutes
  * (voir `lireFichier`). Renvoie true si l'appareil est connu.

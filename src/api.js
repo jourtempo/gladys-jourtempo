@@ -18,10 +18,10 @@ export const FICHIERS = ['tempo', 'ejp', 'pp'];
 // Sans User-Agent explicite, le pare-feu du site refuse les clients génériques.
 const USER_AGENT = 'gladys-jourtempo/1.0';
 const DELAI_MS = 20000;
-// Le réseau est lu toutes les 15 minutes par fichier, réussite ou panne. Gladys
-// interroge chaque minute (à quelques millisecondes près) : la lecture due dans la
-// demi-minute est faite tout de suite. Entre deux lectures, les états sont
-// recalculés depuis la mémoire, pour changer de jour à 6 h et à 1 h pile.
+// Le réseau est lu environ toutes les 15 minutes par fichier, réussite ou panne.
+// Gladys interroge chaque minute (à quelques millisecondes près) : la lecture due
+// dans la demi-minute est faite tout de suite (au plus 14 min 30 s d'écart). Entre deux lectures, les états sont
+// recalculés depuis la mémoire, pour changer de jour dans la minute qui suit 6 h et 1 h.
 export const INTERVALLE_RESEAU_MS = INTERVALLE_LECTURE * 1000;
 const TOLERANCE_MS = 30000;
 
@@ -99,35 +99,46 @@ export function recaler(fichier, donnees, maintenant = new Date()) {
 /**
  * Lit un fichier de l'API. Renvoie la dernière réponse valide (éventuellement
  * gardée en mémoire après une panne), ou null si aucune n'a jamais été lue.
+ * Une seule lecture à la fois par fichier : un appel qui arrive pendant une
+ * lecture en cours attend son résultat (au démarrage, `connected` et la première
+ * interrogation de Gladys partagent la même requête).
  * @param {'tempo' | 'ejp' | 'pp'} fichier
  * @param {{ fetch?: typeof fetch, maintenant?: number }} [options]
  */
 export async function lireFichier(fichier, { fetch: lire = fetch, maintenant = Date.now() } = {}) {
   const enMemoire = derniers.get(fichier);
+  if (enMemoire?.enCours) {
+    return enMemoire.enCours;
+  }
   const ecart = enMemoire ? maintenant - enMemoire.essai_le : Infinity;
   // Une horloge remise en arrière (ecart négatif) ne doit pas bloquer les lectures.
   if (ecart >= 0 && ecart < INTERVALLE_RESEAU_MS - TOLERANCE_MS) {
     return enMemoire.donnees;
   }
-  derniers.set(fichier, { donnees: enMemoire?.donnees ?? null, essai_le: maintenant });
-  try {
-    const reponse = await lire(`${API_URL}${fichier}.json`, {
-      headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
-      signal: AbortSignal.timeout(DELAI_MS),
-    });
-    if (!reponse.ok) {
-      throw new Error(`HTTP ${reponse.status}`);
+  const entree = { donnees: enMemoire?.donnees ?? null, essai_le: maintenant, enCours: null };
+  derniers.set(fichier, entree);
+  entree.enCours = (async () => {
+    try {
+      const reponse = await lire(`${API_URL}${fichier}.json`, {
+        headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
+        signal: AbortSignal.timeout(DELAI_MS),
+      });
+      if (!reponse.ok) {
+        throw new Error(`HTTP ${reponse.status}`);
+      }
+      const donnees = await reponse.json();
+      if (!estValide(donnees)) {
+        throw new Error('réponse inattendue');
+      }
+      entree.donnees = donnees;
+    } catch (err) {
+      logger.warn(`Lecture de ${fichier}.json impossible : ${err.message}`);
+    } finally {
+      entree.enCours = null;
     }
-    const donnees = await reponse.json();
-    if (!estValide(donnees)) {
-      throw new Error('réponse inattendue');
-    }
-    derniers.set(fichier, { donnees, essai_le: maintenant });
-    return donnees;
-  } catch (err) {
-    logger.warn(`Lecture de ${fichier}.json impossible : ${err.message}`);
-    return enMemoire?.donnees ?? null;
-  }
+    return entree.donnees;
+  })();
+  return entree.enCours;
 }
 
 /** Vide la mémoire (tests). */

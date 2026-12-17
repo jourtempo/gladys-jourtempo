@@ -12,7 +12,7 @@ import { ejp } from '../src/devices/ejp.js';
 import { pp } from '../src/devices/pp.js';
 import { tempo } from '../src/devices/tempo.js';
 import { normalizeConfig } from '../src/config.js';
-import { oublierLectures } from '../src/api.js';
+import { lireFichier, oublierLectures } from '../src/api.js';
 
 const tout = normalizeConfig({ suivre_ejp: true, suivre_pp: true, suivre_tempo: true });
 const AVANT = new Date('2026-11-18T14:00:00+01:00');
@@ -194,29 +194,35 @@ test('donnée périmée ou absente : binaires à 0, textes « Inconnu », compte
   assert.equal(t.couleur_demain, 'Inconnu');
 });
 
-// Gladys interroge chaque minute ; le réseau n'est lu que toutes les 15 minutes,
-// mais le jour facturé doit changer à 6 h et à 1 h pile, sans attendre la lecture
-// suivante (audit du 17/12/2026 : jusqu'à 14 minutes de retard en 1.0.3).
-async function rejouer(bp, fichier, heures) {
+// Gladys interroge chaque minute ; le réseau n'est lu qu'environ toutes les 15 minutes,
+// mais le jour facturé doit changer dans la minute qui suit 6 h et 1 h, sans attendre la
+// lecture suivante (audit du 17/12/2026 : jusqu'à 14 minutes de retard en 1.0.3).
+// L'horloge est simulée (Date.now() et new Date() avancent ensemble) ; `etat` garde la
+// dernière valeur publiée de chaque capteur, que le SDK filtre ou non les doublons.
+async function rejouer(t, bp, fichier, instants) {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse(instants[0]) });
   const gladys = createFakeGladys();
   await gladys.publishDiscoveredDevices(buildDiscoveredDevices(gladys, tout));
-  const appels = [];
-  const fetch = async (url) => {
-    appels.push(url);
+  const lectures = [];
+  const fetch = async () => {
+    lectures.push(new Date(Date.now()).toISOString());
     return { ok: true, json: async () => fichier };
   };
   const poll = createPoller();
   const device = { external_id: bp.deviceExternalId(gladys) };
+  const etat = {};
   const vus = {};
-  for (const iso of heures) {
+  for (const iso of instants) {
+    t.mock.timers.setTime(Date.parse(iso));
     gladys.fake.states.length = 0;
-    await poll(gladys, device, tout, { fetch, maintenant: Date.parse(iso) });
-    vus[iso] = parCle(gladys, bp, gladys.fake.states);
+    await poll(gladys, device, tout, { fetch });
+    Object.assign(etat, parCle(gladys, bp, gladys.fake.states));
+    vus[iso] = { ...etat };
   }
-  return { vus, appels };
+  return { vus, lectures };
 }
 
-test('Tempo : bascule à 6 h pile entre deux lectures du réseau', async () => {
+test('Tempo : bascule à 6 h entre deux lectures du réseau', async (t) => {
   const nuit = {
     ...TEMPO,
     perime_apres: '2026-12-08T12:00:00+01:00',
@@ -226,7 +232,7 @@ test('Tempo : bascule à 6 h pile entre deux lectures du réseau', async () => {
     calendrier: { '2026-12-06': 'bleu', '2026-12-07': 'rouge' },
   };
   const h = (x) => `2026-12-07T${x}:00+01:00`;
-  const { vus, appels } = await rejouer(tempo, nuit, [
+  const { vus, lectures } = await rejouer(t, tempo, nuit, [
     h('05:52'),
     h('05:59'),
     h('06:00'),
@@ -234,12 +240,18 @@ test('Tempo : bascule à 6 h pile entre deux lectures du réseau', async () => {
   ]);
   assert.equal(vus[h('05:52')].couleur_aujourdhui, 'Bleu');
   assert.equal(vus[h('05:59')].couleur_aujourdhui, 'Bleu');
+  assert.equal(vus[h('05:59')].demain_rouge, 1);
   assert.equal(vus[h('06:00')].couleur_aujourdhui, 'Rouge', 'rouge publié à 6 h 00');
   assert.equal(vus[h('06:00')].aujourdhui_rouge, 1);
-  assert.equal(appels.length, 1, 'une seule lecture du réseau en neuf minutes');
+  assert.equal(vus[h('06:01')].couleur_aujourdhui, 'Rouge');
+  assert.deepEqual(
+    lectures,
+    ['2026-12-07T04:52:00.000Z'],
+    'une seule lecture du réseau en neuf minutes',
+  );
 });
 
-test('EJP : la pointe s’arrête à 1 h pile entre deux lectures du réseau', async () => {
+test('EJP : la pointe s’arrête à 1 h entre deux lectures du réseau', async (t) => {
   const nuit = {
     ...EJP,
     perime_apres: '2026-12-10T12:00:00+01:00',
@@ -248,36 +260,72 @@ test('EJP : la pointe s’arrête à 1 h pile entre deux lectures du réseau', a
     jours: { '2026-12-08': { ejp: true }, '2026-12-09': { ejp: false } },
   };
   const h = (x) => `2026-12-09T${x}:00+01:00`;
-  const { vus, appels } = await rejouer(ejp, nuit, [h('00:50'), h('00:59'), h('01:00')]);
+  const { vus, lectures } = await rejouer(t, ejp, nuit, [h('00:50'), h('00:59'), h('01:00')]);
   assert.equal(vus[h('00:50')].aujourdhui, 1);
+  assert.equal(vus[h('00:59')].aujourdhui, 1, 'encore la pointe du 8 à 0 h 59');
   assert.equal(vus[h('01:00')].aujourdhui, 0, 'jour normal publié à 1 h 00');
-  assert.equal(appels.length, 1);
+  assert.equal(lectures.length, 1);
 });
 
-test('donnée périmée : « Inconnu » publié dès l’échéance, sans attendre la lecture suivante', async () => {
-  const h = (x) => `2026-11-19T${x}:00+01:00`;
-  const { vus } = await rejouer(ejp, EJP, [h('11:55'), h('12:01')]);
-  assert.equal(vus[h('11:55')].aujourdhui, 1);
-  assert.equal(vus[h('11:55')].etat_aujourdhui, 'Jour EJP');
-  assert.equal(vus[h('12:01')].aujourdhui, 0);
-  assert.equal(vus[h('12:01')].etat_aujourdhui, 'Inconnu');
+test('donnée périmée : « Inconnu » dès l’échéance (midi exact encore valable)', async (t) => {
+  const h = (x) => `2026-11-19T${x}+01:00`;
+  const { vus } = await rejouer(t, ejp, EJP, [h('11:55:00'), h('12:00:00'), h('12:00:00.001')]);
+  assert.equal(vus[h('11:55:00')].etat_aujourdhui, 'Jour EJP');
+  assert.equal(vus[h('12:00:00')].aujourdhui, 1, 'midi exact : encore valable');
+  assert.equal(vus[h('12:00:00.001')].aujourdhui, 0);
+  assert.equal(vus[h('12:00:00.001')].etat_aujourdhui, 'Inconnu');
 });
 
-test('panne : une nouvelle tentative toutes les 15 minutes, pas à chaque minute', async () => {
+test('panne : une nouvelle tentative à 0, 15 et 30 minutes, pas à chaque minute', async (t) => {
+  const debut = Date.parse('2026-12-09T10:00:00+01:00');
+  t.mock.timers.enable({ apis: ['Date'], now: debut });
   const gladys = createFakeGladys();
   await gladys.publishDiscoveredDevices(buildDiscoveredDevices(gladys, tout));
-  let appels = 0;
+  const tentatives = [];
   const fetch = async () => {
-    appels += 1;
+    tentatives.push((Date.now() - debut) / 60000);
     throw new Error('réseau coupé');
   };
   const poll = createPoller();
   const device = { external_id: ejp.deviceExternalId(gladys) };
-  const debut = Date.parse('2026-12-09T10:00:00+01:00');
   for (let minute = 0; minute <= 30; minute += 1) {
-    await poll(gladys, device, tout, { fetch, maintenant: debut + minute * 60000 });
+    t.mock.timers.setTime(debut + minute * 60000);
+    await poll(gladys, device, tout, { fetch });
   }
-  assert.equal(appels, 3, 'à 0, 15 et 30 minutes');
+  assert.deepEqual(tentatives, [0, 15, 30]);
+});
+
+test('une interrogation pendant une lecture en cours attend sa réponse (démarrage)', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-08T10:00:00+01:00') });
+  const jourEjp = {
+    ...EJP,
+    perime_apres: '2026-12-09T12:00:00+01:00',
+    aujourdhui: { date: '2026-12-08', code: 'ejp', libelle: 'Jour EJP' },
+    demain: { date: '2026-12-09', code: 'normal', libelle: 'Jour normal' },
+  };
+  let repondre;
+  let lectures = 0;
+  const fetch = () => {
+    lectures += 1;
+    return new Promise((r) => {
+      repondre = () => r({ ok: true, json: async () => jourEjp });
+    });
+  };
+  const gladys = createFakeGladys();
+  await gladys.publishDiscoveredDevices(buildDiscoveredDevices(gladys, tout));
+  const demarrage = lireFichier('ejp', { fetch }); // comme l'événement `connected`
+  const interrogation = createPoller()(
+    gladys,
+    { external_id: ejp.deviceExternalId(gladys) },
+    tout,
+    { fetch },
+  );
+  repondre();
+  assert.equal((await demarrage).aujourdhui.code, 'ejp');
+  await interrogation;
+  const v = parCle(gladys, ejp, gladys.fake.states);
+  assert.equal(v.etat_aujourdhui, 'Jour EJP', 'pas de faux « Inconnu » au démarrage');
+  assert.equal(lectures, 1, 'une seule requête');
 });
 
 test('une lecture toutes les 15 minutes, avec le User-Agent attendu', async () => {
