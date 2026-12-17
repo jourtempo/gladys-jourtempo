@@ -6,6 +6,8 @@ uses [semantic versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.0.4] - 2026-12-17
+
 ### Fixed
 
 - The billed day now changes at the first Gladys poll after 06:00 (Tempo) and 01:00 (EJP), within a
@@ -41,7 +43,8 @@ uses [semantic versioning](https://semver.org/).
 - Optional Tempo device: red/white day alerts, colour today and tomorrow, days left.
 - Stale data (past the API `perime_apres` date): binary sensors at 0, texts at "Inconnu".
 
-[Unreleased]: https://github.com/jourtempo/gladys-jourtempo/compare/v1.0.3...HEAD
+[Unreleased]: https://github.com/jourtempo/gladys-jourtempo/compare/v1.0.4...HEAD
+[1.0.4]: https://github.com/jourtempo/gladys-jourtempo/compare/v1.0.3...v1.0.4
 [1.0.3]: https://github.com/jourtempo/gladys-jourtempo/compare/v1.0.2...v1.0.3
 [1.0.2]: https://github.com/jourtempo/gladys-jourtempo/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/jourtempo/gladys-jourtempo/releases/tag/v1.0.1
