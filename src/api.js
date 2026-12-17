@@ -8,6 +8,7 @@
 // -----------------------------------------------------------------------------
 
 import { createLogger } from '@gladysassistant/integration-sdk';
+import { INTERVALLE_LECTURE } from './config.js';
 
 const logger = createLogger({ name: 'jourtempo-api' });
 
@@ -17,10 +18,14 @@ export const FICHIERS = ['tempo', 'ejp', 'pp'];
 // Sans User-Agent explicite, le pare-feu du site refuse les clients génériques.
 const USER_AGENT = 'gladys-jourtempo/1.0';
 const DELAI_MS = 20000;
-// Une lecture sert aux trois appareils interrogés à la même minute.
-const CACHE_MS = 60000;
+// Le réseau est lu toutes les 15 minutes par fichier, réussite ou panne. Gladys
+// interroge chaque minute (à quelques millisecondes près) : la lecture due dans la
+// demi-minute est faite tout de suite. Entre deux lectures, les états sont
+// recalculés depuis la mémoire, pour changer de jour à 6 h et à 1 h pile.
+export const INTERVALLE_RESEAU_MS = INTERVALLE_LECTURE * 1000;
+const TOLERANCE_MS = 30000;
 
-const derniers = new Map(); // fichier -> { donnees, lu_le }
+const derniers = new Map(); // fichier -> { donnees, essai_le }
 
 function estValide(donnees) {
   return (
@@ -99,9 +104,12 @@ export function recaler(fichier, donnees, maintenant = new Date()) {
  */
 export async function lireFichier(fichier, { fetch: lire = fetch, maintenant = Date.now() } = {}) {
   const enMemoire = derniers.get(fichier);
-  if (enMemoire && maintenant - enMemoire.lu_le < CACHE_MS) {
+  const ecart = enMemoire ? maintenant - enMemoire.essai_le : Infinity;
+  // Une horloge remise en arrière (ecart négatif) ne doit pas bloquer les lectures.
+  if (ecart >= 0 && ecart < INTERVALLE_RESEAU_MS - TOLERANCE_MS) {
     return enMemoire.donnees;
   }
+  derniers.set(fichier, { donnees: enMemoire?.donnees ?? null, essai_le: maintenant });
   try {
     const reponse = await lire(`${API_URL}${fichier}.json`, {
       headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
@@ -114,7 +122,7 @@ export async function lireFichier(fichier, { fetch: lire = fetch, maintenant = D
     if (!estValide(donnees)) {
       throw new Error('réponse inattendue');
     }
-    derniers.set(fichier, { donnees, lu_le: maintenant });
+    derniers.set(fichier, { donnees, essai_le: maintenant });
     return donnees;
   } catch (err) {
     logger.warn(`Lecture de ${fichier}.json impossible : ${err.message}`);

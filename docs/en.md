@@ -31,7 +31,7 @@ Tick the data you want: **EJP days** and **PP peak days** are on by default. **T
 
 ## Outages
 
-Every API file carries a validity date. If jourtempo.fr stops answering, the integration keeps the last answer. Once the validity date has passed, binary sensors go to 0 and texts to "Inconnu" (unknown) instead of showing an old value, so a scene never fires on stale data.
+Every API file carries a validity date. If jourtempo.fr stops answering, the integration keeps the last answer. Once the validity date has passed, binary sensors go to 0 and texts to "Inconnu" (unknown) instead of showing an old value, States are recomputed every minute: the day changes at 06:00 (Tempo) and 01:00 (EJP) on the dot, and stale data turns to "Inconnu" within a minute. Note that a binary sensor at 0 can also mean "unknown": a scene that allows consumption should also check that the text is not "Inconnu".
 
 ## Sources
 

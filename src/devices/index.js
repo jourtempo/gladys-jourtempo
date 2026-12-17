@@ -3,8 +3,6 @@
 // si son option est cochée dans la configuration.
 // -----------------------------------------------------------------------------
 
-import { DEVICE_POLL_FREQUENCIES } from '@gladysassistant/integration-sdk';
-import { INTERVALLE_LECTURE } from '../config.js';
 import { ejp } from './ejp.js';
 import { pp } from './pp.js';
 import { tempo } from './tempo.js';
@@ -26,28 +24,20 @@ export function findBlueprintByDevice(gladys, device) {
   return DEVICE_BLUEPRINTS.find((bp) => bp.deviceExternalId(gladys) === device.external_id);
 }
 
-// Gladys interroge chaque minute, à quelques millisecondes près : une lecture due
-// dans la demi-minute est faite tout de suite.
-const TOLERANCE_MS = DEVICE_POLL_FREQUENCIES.EVERY_MINUTES / 2;
-
 /**
- * Répartiteur de `onPoll` : une lecture de l'API toutes les 15 minutes par
- * appareil. Renvoie true si l'appareil a été lu, false si la lecture est sautée.
+ * Répartiteur de `onPoll`. Gladys interroge chaque appareil chaque minute : les
+ * états sont recalculés à chaque fois (le jour facturé change à 6 h et à 1 h pile,
+ * une donnée périmée passe à « Inconnu » dès son échéance), et seuls les
+ * changements sont envoyés. Le réseau, lui, n'est lu que toutes les 15 minutes
+ * (voir `lireFichier`). Renvoie true si l'appareil est connu.
  */
-export function createPoller(intervalle = INTERVALLE_LECTURE) {
-  const dernieres = new Map();
+export function createPoller() {
   return async function pollDevice(gladys, device, config, options) {
     const blueprint = findBlueprintByDevice(gladys, device);
     if (!blueprint) {
       return false;
     }
-    const maintenant = Date.now();
-    const derniere = dernieres.get(device.external_id);
-    if (derniere !== undefined && maintenant - derniere < intervalle * 1000 - TOLERANCE_MS) {
-      return false;
-    }
     await blueprint.onPoll(gladys, config, options);
-    dernieres.set(device.external_id, maintenant);
     return true;
   };
 }

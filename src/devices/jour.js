@@ -136,7 +136,10 @@ export function creerAppareil(def) {
 
     async onPoll(gladys, _config, options = {}) {
       const donnees = await lireFichier(def.fichier, options);
-      const etats = this.etats(gladys, donnees);
+      // L'heure est lue après la réponse du réseau : une lecture commencée à
+      // 5 h 59 et finie à 6 h donne bien le jour de 6 h.
+      const maintenant = new Date(options.maintenant ?? Date.now());
+      const etats = this.etats(gladys, donnees, maintenant);
       logger.debug(`${etats.length} états à publier`);
       // N'envoie que ce qui a changé ; renvoie quand même chaque valeur toutes
       // les 6 h pour qu'elle reste récente dans Gladys.

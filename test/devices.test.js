@@ -194,6 +194,92 @@ test('donnée périmée ou absente : binaires à 0, textes « Inconnu », compte
   assert.equal(t.couleur_demain, 'Inconnu');
 });
 
+// Gladys interroge chaque minute ; le réseau n'est lu que toutes les 15 minutes,
+// mais le jour facturé doit changer à 6 h et à 1 h pile, sans attendre la lecture
+// suivante (audit du 17/12/2026 : jusqu'à 14 minutes de retard en 1.0.3).
+async function rejouer(bp, fichier, heures) {
+  const gladys = createFakeGladys();
+  await gladys.publishDiscoveredDevices(buildDiscoveredDevices(gladys, tout));
+  const appels = [];
+  const fetch = async (url) => {
+    appels.push(url);
+    return { ok: true, json: async () => fichier };
+  };
+  const poll = createPoller();
+  const device = { external_id: bp.deviceExternalId(gladys) };
+  const vus = {};
+  for (const iso of heures) {
+    gladys.fake.states.length = 0;
+    await poll(gladys, device, tout, { fetch, maintenant: Date.parse(iso) });
+    vus[iso] = parCle(gladys, bp, gladys.fake.states);
+  }
+  return { vus, appels };
+}
+
+test('Tempo : bascule à 6 h pile entre deux lectures du réseau', async () => {
+  const nuit = {
+    ...TEMPO,
+    perime_apres: '2026-12-08T12:00:00+01:00',
+    aujourdhui: { date: '2026-12-07', code: 'rouge', libelle: 'Rouge' },
+    demain: { date: '2026-12-08', code: 'inconnu', libelle: 'Pas encore annoncée' },
+    legende: { bleu: 'Bleu', blanc: 'Blanc', rouge: 'Rouge', inconnu: 'Pas encore annoncée' },
+    calendrier: { '2026-12-06': 'bleu', '2026-12-07': 'rouge' },
+  };
+  const h = (x) => `2026-12-07T${x}:00+01:00`;
+  const { vus, appels } = await rejouer(tempo, nuit, [
+    h('05:52'),
+    h('05:59'),
+    h('06:00'),
+    h('06:01'),
+  ]);
+  assert.equal(vus[h('05:52')].couleur_aujourdhui, 'Bleu');
+  assert.equal(vus[h('05:59')].couleur_aujourdhui, 'Bleu');
+  assert.equal(vus[h('06:00')].couleur_aujourdhui, 'Rouge', 'rouge publié à 6 h 00');
+  assert.equal(vus[h('06:00')].aujourdhui_rouge, 1);
+  assert.equal(appels.length, 1, 'une seule lecture du réseau en neuf minutes');
+});
+
+test('EJP : la pointe s’arrête à 1 h pile entre deux lectures du réseau', async () => {
+  const nuit = {
+    ...EJP,
+    perime_apres: '2026-12-10T12:00:00+01:00',
+    aujourdhui: { date: '2026-12-09', code: 'normal', libelle: 'Jour normal' },
+    demain: { date: '2026-12-10', code: 'non-verifie', libelle: 'Pas encore publié' },
+    jours: { '2026-12-08': { ejp: true }, '2026-12-09': { ejp: false } },
+  };
+  const h = (x) => `2026-12-09T${x}:00+01:00`;
+  const { vus, appels } = await rejouer(ejp, nuit, [h('00:50'), h('00:59'), h('01:00')]);
+  assert.equal(vus[h('00:50')].aujourdhui, 1);
+  assert.equal(vus[h('01:00')].aujourdhui, 0, 'jour normal publié à 1 h 00');
+  assert.equal(appels.length, 1);
+});
+
+test('donnée périmée : « Inconnu » publié dès l’échéance, sans attendre la lecture suivante', async () => {
+  const h = (x) => `2026-11-19T${x}:00+01:00`;
+  const { vus } = await rejouer(ejp, EJP, [h('11:55'), h('12:01')]);
+  assert.equal(vus[h('11:55')].aujourdhui, 1);
+  assert.equal(vus[h('11:55')].etat_aujourdhui, 'Jour EJP');
+  assert.equal(vus[h('12:01')].aujourdhui, 0);
+  assert.equal(vus[h('12:01')].etat_aujourdhui, 'Inconnu');
+});
+
+test('panne : une nouvelle tentative toutes les 15 minutes, pas à chaque minute', async () => {
+  const gladys = createFakeGladys();
+  await gladys.publishDiscoveredDevices(buildDiscoveredDevices(gladys, tout));
+  let appels = 0;
+  const fetch = async () => {
+    appels += 1;
+    throw new Error('réseau coupé');
+  };
+  const poll = createPoller();
+  const device = { external_id: ejp.deviceExternalId(gladys) };
+  const debut = Date.parse('2026-12-09T10:00:00+01:00');
+  for (let minute = 0; minute <= 30; minute += 1) {
+    await poll(gladys, device, tout, { fetch, maintenant: debut + minute * 60000 });
+  }
+  assert.equal(appels, 3, 'à 0, 15 et 30 minutes');
+});
+
 test('une lecture toutes les 15 minutes, avec le User-Agent attendu', async () => {
   const gladys = createFakeGladys();
   await gladys.publishDiscoveredDevices(buildDiscoveredDevices(gladys, tout));
@@ -205,8 +291,8 @@ test('une lecture toutes les 15 minutes, avec le User-Agent attendu', async () =
   const poll = createPoller();
   const device = { external_id: ejp.deviceExternalId(gladys) };
   assert.equal(await poll(gladys, device, tout, { fetch }), true);
-  assert.equal(await poll(gladys, device, tout, { fetch }), false, 'deuxième lecture sautée');
-  assert.equal(appels.length, 1);
+  assert.equal(await poll(gladys, device, tout, { fetch }), true, 'recalcul à chaque minute');
+  assert.equal(appels.length, 1, 'mais le réseau n’est relu qu’au bout de 15 minutes');
   assert.equal(appels[0].url, 'https://jourtempo.fr/api/v1/ejp.json');
   assert.match(appels[0].ua, /^gladys-jourtempo\//);
 });

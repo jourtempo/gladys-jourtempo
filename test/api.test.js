@@ -10,6 +10,8 @@ const panne = async () => {
   throw new Error('réseau coupé');
 };
 
+const QUINZE = 15 * 60000;
+
 beforeEach(() => oublierLectures());
 
 test('perime_apres : avant, après, absent', () => {
@@ -21,15 +23,40 @@ test('perime_apres : avant, après, absent', () => {
 
 test('une panne rend la dernière réponse valide', async () => {
   assert.deepEqual(await lireFichier('ejp', { fetch: repond(BON), maintenant: 0 }), BON);
-  assert.deepEqual(await lireFichier('ejp', { fetch: panne, maintenant: 120000 }), BON);
+  assert.deepEqual(await lireFichier('ejp', { fetch: panne, maintenant: QUINZE }), BON);
 });
 
 test('sans réponse précédente, une panne rend null', async () => {
   assert.equal(await lireFichier('pp', { fetch: panne, maintenant: 0 }), null);
-  assert.equal(await lireFichier('pp', { fetch: repond(BON, false), maintenant: 0 }), null);
+  assert.equal(await lireFichier('pp', { fetch: repond(BON, false), maintenant: QUINZE }), null);
 });
 
 test('une réponse non conforme est rejetée', async () => {
   assert.equal(await lireFichier('tempo', { fetch: repond({ api: 'v2' }), maintenant: 0 }), null);
-  assert.equal(await lireFichier('tempo', { fetch: repond('<html>'), maintenant: 0 }), null);
+  assert.equal(await lireFichier('tempo', { fetch: repond('<html>'), maintenant: QUINZE }), null);
+});
+
+test('le réseau est relu au bout de 15 minutes, pas avant', async () => {
+  let n = 0;
+  const compte = async () => {
+    n += 1;
+    return { ok: true, status: 200, json: async () => BON };
+  };
+  for (const minute of [0, 1, 14]) {
+    await lireFichier('ejp', { fetch: compte, maintenant: minute * 60000 });
+  }
+  assert.equal(n, 1);
+  await lireFichier('ejp', { fetch: compte, maintenant: QUINZE });
+  assert.equal(n, 2);
+});
+
+test('une horloge remise en arrière ne bloque pas les lectures', async () => {
+  let n = 0;
+  const compte = async () => {
+    n += 1;
+    return { ok: true, status: 200, json: async () => BON };
+  };
+  await lireFichier('ejp', { fetch: compte, maintenant: 10 * 3600000 });
+  await lireFichier('ejp', { fetch: compte, maintenant: 9 * 3600000 });
+  assert.equal(n, 2);
 });

@@ -33,7 +33,7 @@ Cochez les données à suivre : **Jours EJP** et **Jours PP** sont activés par 
 
 ## En cas de panne
 
-Chaque fichier de l'API porte une date de validité. Si jourtempo.fr ne répond plus, l'intégration garde la dernière réponse. Une fois la date de validité passée, les capteurs binaires passent à 0 et les textes à « Inconnu », plutôt que d'afficher une ancienne valeur. Une scène ne se déclenche donc jamais sur une donnée périmée.
+Chaque fichier de l'API porte une date de validité. Si jourtempo.fr ne répond plus, l'intégration garde la dernière réponse. Une fois la date de validité passée, les capteurs binaires passent à 0 et les textes à « Inconnu », plutôt que d'afficher une ancienne valeur. Les états sont recalculés chaque minute : le jour change à 6 h (Tempo) et à 1 h (EJP) pile, et une donnée périmée passe à « Inconnu » dans la minute. Attention : un capteur binaire à 0 peut aussi vouloir dire « inconnu » ; une scène qui autorise une consommation doit aussi vérifier que le texte n'est pas « Inconnu ».
 
 ## Sources
 
