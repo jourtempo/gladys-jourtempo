@@ -1,6 +1,6 @@
 # Jour Tempo
 
-Jour Tempo ajoute à Gladys les **jours EJP** et les **jours de pointe PP**, aujourd'hui et demain, avec les jours restants dans la saison. En option, il ajoute aussi la couleur Tempo avec des alertes « demain rouge » et « demain blanc ». Les données viennent de l'API gratuite de [jourtempo.fr](https://jourtempo.fr/api/), lue toutes les 15 minutes : pas de compte, pas de clé.
+Jour Tempo ajoute à Gladys les **jours EJP** et les **jours de pointe PP**, aujourd'hui et demain, avec les jours restants dans la saison. En option, il ajoute aussi la couleur Tempo avec des alertes « demain rouge » et « demain blanc ». Les données viennent de l'API gratuite de [jourtempo.fr](https://jourtempo.fr/api/), lue environ toutes les 15 minutes : pas de compte, pas de clé.
 
 ## Configuration
 

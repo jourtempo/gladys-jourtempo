@@ -4,7 +4,7 @@ Intégration externe [Gladys Assistant](https://gladysassistant.com/) : **jours 
 
 - capteurs binaires (0/1) prêts pour les scènes : « Jour EJP demain », « Jour PP demain », « Jour rouge demain »… ;
 - états lisibles pour le tableau de bord et jours restants de chaque saison ;
-- lecture toutes les 15 minutes ; si la source tombe en panne longtemps, les capteurs passent à 0 / « Inconnu » plutôt que de garder une ancienne valeur.
+- lecture environ toutes les 15 minutes ; si la source tombe en panne longtemps, les capteurs passent à 0 / « Inconnu » plutôt que de garder une ancienne valeur.
 
 Documentation : [docs/fr.md](docs/fr.md) (en anglais : [docs/en.md](docs/en.md)).
 

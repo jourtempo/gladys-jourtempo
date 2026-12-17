@@ -8,9 +8,10 @@ uses [semantic versioning](https://semver.org/).
 
 ### Fixed
 
-- The billed day now changes within a minute after 06:00 (Tempo) and 01:00 (EJP), and stale data
-  turns to "Inconnu" within a minute of its expiry. Before, the states were only recomputed at each API read,
-  every 15 minutes: the change could come up to 14 minutes late. The API is still read every
+- The billed day now changes at the first Gladys poll after 06:00 (Tempo) and 01:00 (EJP), within a
+  minute, and stale data turns to "Inconnu" at the first poll after its expiry (plus the duration of
+  an API read if one is due at that time, 20 seconds at most). Before, the states were only recomputed at each API read,
+  every 15 minutes: the change could come up to 14 minutes late. The API is still read about every
   15 minutes (also during an outage); the states are recomputed every minute from memory. Calls
   that arrive during a read share it (at start-up, no more "Inconnu" for a minute).
 - A clock set back no longer pauses the API reads.

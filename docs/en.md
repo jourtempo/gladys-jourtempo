@@ -1,6 +1,6 @@
 # Jour Tempo
 
-Jour Tempo adds French **EJP days** and **PP peak days** (capacity mechanism) to Gladys, for today and tomorrow, with the days left in the season. As an option, it also adds the EDF Tempo colour with "red tomorrow" and "white tomorrow" alerts. Data comes from the free [jourtempo.fr](https://jourtempo.fr/api/) API, read every 15 minutes: no account, no API key.
+Jour Tempo adds French **EJP days** and **PP peak days** (capacity mechanism) to Gladys, for today and tomorrow, with the days left in the season. As an option, it also adds the EDF Tempo colour with "red tomorrow" and "white tomorrow" alerts. Data comes from the free [jourtempo.fr](https://jourtempo.fr/api/) API, read about every 15 minutes: no account, no API key.
 
 ## Setup
 

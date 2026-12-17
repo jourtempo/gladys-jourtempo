@@ -20,7 +20,7 @@ const USER_AGENT = 'gladys-jourtempo/1.0';
 const DELAI_MS = 20000;
 // Le réseau est lu environ toutes les 15 minutes par fichier, réussite ou panne.
 // Gladys interroge chaque minute (à quelques millisecondes près) : la lecture due
-// dans la demi-minute est faite tout de suite (au plus 14 min 30 s d'écart). Entre deux lectures, les états sont
+// dans la demi-minute est faite tout de suite (au moins 14 min 30 s entre deux lectures). Entre deux lectures, les états sont
 // recalculés depuis la mémoire, pour changer de jour dans la minute qui suit 6 h et 1 h.
 export const INTERVALLE_RESEAU_MS = INTERVALLE_LECTURE * 1000;
 const TOLERANCE_MS = 30000;
@@ -133,11 +133,13 @@ export async function lireFichier(fichier, { fetch: lire = fetch, maintenant = D
       entree.donnees = donnees;
     } catch (err) {
       logger.warn(`Lecture de ${fichier}.json impossible : ${err.message}`);
-    } finally {
-      entree.enCours = null;
     }
     return entree.donnees;
-  })();
+  })().finally(() => {
+    // Nettoyage sur la promesse elle-même : même une erreur levée de façon synchrone
+    // par `lire` ne doit pas laisser une lecture « en cours » pour toujours.
+    entree.enCours = null;
+  });
   return entree.enCours;
 }
 

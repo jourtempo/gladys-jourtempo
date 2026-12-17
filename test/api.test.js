@@ -60,3 +60,30 @@ test('une horloge remise en arrière ne bloque pas les lectures', async () => {
   await lireFichier('ejp', { fetch: compte, maintenant: 9 * 3600000 });
   assert.equal(n, 2);
 });
+
+test('une erreur levée de façon synchrone ne bloque pas les lectures suivantes', async () => {
+  const synchrone = () => {
+    throw new Error('panne');
+  };
+  assert.equal(await lireFichier('tempo', { fetch: synchrone, maintenant: 0 }), null);
+  let n = 0;
+  const compte = async () => {
+    n += 1;
+    return { ok: true, status: 200, json: async () => BON };
+  };
+  assert.deepEqual(await lireFichier('tempo', { fetch: compte, maintenant: QUINZE }), BON);
+  assert.equal(n, 1, 'nouvelle lecture au bout de 15 minutes');
+});
+
+test('le seuil des 15 minutes : pas de lecture à 14 min 29,999 s, lecture à 14 min 30 s', async () => {
+  let n = 0;
+  const compte = async () => {
+    n += 1;
+    return { ok: true, status: 200, json: async () => BON };
+  };
+  await lireFichier('ejp', { fetch: compte, maintenant: 0 });
+  await lireFichier('ejp', { fetch: compte, maintenant: 870000 - 1 });
+  assert.equal(n, 1);
+  await lireFichier('ejp', { fetch: compte, maintenant: 870000 });
+  assert.equal(n, 2);
+});
